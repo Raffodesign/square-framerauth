@@ -1,0 +1,7 @@
+{
+  "name": "square-framerauth-middleware",
+  "version": "1.0.0",
+  "description": "Middleware che collega i pagamenti Square all'assegnazione dei tag su FramerAuth",
+  "type": "module",
+  "private": true
+}
