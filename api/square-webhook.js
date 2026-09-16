@@ -58,7 +58,7 @@ export default async function handler(req, res) {
       // Pagamento riuscito (primo pagamento o rinnovo) -> accesso ON
       const { email, name } = await extractEmailFromInvoiceEvent(event);
       if (email) await grantAccess(email, name);
-    } else if (type === "invoice.payment_failed") {
+    } else if (type === "invoice.scheduled_charge_failed") {
       // Pagamento fallito -> accesso OFF
       const { email } = await extractEmailFromInvoiceEvent(event);
       if (email) await revokeAccess(email);
