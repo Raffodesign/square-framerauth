@@ -5,9 +5,10 @@
 // rimuove il tag "Membresia" all'utente FramerAuth in base al pagamento.
 //
 // Eventi gestiti:
-//   invoice.payment_made    -> pagamento riuscito  -> ASSEGNA tag (accesso ON)
-//   invoice.payment_failed  -> pagamento fallito    -> RIMUOVE tag (accesso OFF)
-//   subscription.updated    -> se canceled/paused   -> RIMUOVE tag (accesso OFF)
+//   invoice.payment_made             -> pagamento riuscito -> ASSEGNA tag (ON)
+//   invoice.scheduled_charge_failed  -> rinnovo fallito     -> RIMUOVE tag (OFF)
+//   subscription.updated             -> canceled/paused     -> RIMUOVE tag (OFF)
+//                                       (disdetta a fine ciclo resta ACTIVE: tag mantenuto)
 //
 // Tutte le "chiavi" segrete vengono lette dalle variabili d'ambiente,
 // che imposterai su Vercel (non vanno mai scritte qui dentro).
@@ -63,12 +64,21 @@ export default async function handler(req, res) {
       const { email } = await extractEmailFromInvoiceEvent(event);
       if (email) await revokeAccess(email);
     } else if (type === "subscription.updated") {
-      // Cambio stato abbonamento: se cancellato o in pausa -> accesso OFF
+      // Cambio stato abbonamento. Tolgo l'accesso SOLO quando l'abbonamento
+      // è davvero finito (canceled/deactivated) o in pausa. Una disdetta
+      // "programmata a fine ciclo" arriva ancora come ACTIVE: in quel caso
+      // NON tolgo il tag — l'utente accede fino alla fine del periodo pagato,
+      // e Square manderà un nuovo evento (stato CANCELED) a fine ciclo.
       const sub = event?.data?.object?.subscription;
-      const status = sub?.status;
-      if (status === "CANCELED" || status === "PAUSED" || status === "DEACTIVATED") {
+      const status = (sub?.status || "").toUpperCase(); // robusto a maiusc/minusc
+      console.log("subscription.updated — stato ricevuto:", sub?.status);
+
+      const statiDaRevocare = ["CANCELED", "CANCELLED", "DEACTIVATED", "PAUSED"];
+      if (statiDaRevocare.includes(status)) {
         const email = await getEmailFromCustomerId(sub?.customer_id);
         if (email) await revokeAccess(email);
+      } else {
+        console.log("Stato non di revoca, tag mantenuto (es. disdetta a fine ciclo).");
       }
     } else {
       console.log("Evento ignorato (non rilevante):", type);
